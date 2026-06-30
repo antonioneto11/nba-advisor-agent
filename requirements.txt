@@ -1,0 +1,3 @@
+# Core prototype (agent, eval, CLI) needs nothing beyond the standard library.
+# Only the optional Gradio UI (app.py) has a dependency:
+gradio>=6.0

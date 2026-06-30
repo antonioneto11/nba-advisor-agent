@@ -1,0 +1,5 @@
+ADVISOR: How's the family?
+CLIENT: Good. Busy. The twins start college in two years, so that's on my mind.
+ADVISOR: We should make sure the college savings are on track.
+CLIENT: Agreed. Let's review the 529 balances next time.
+ADVISOR: Sounds good.
