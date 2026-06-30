@@ -66,7 +66,11 @@ class Agent:
         self.model = model or MockModel()
 
     def run(self, transcript_id: str) -> AgentResult:
-        transcript = load_transcript(transcript_id)
+        """Run on a transcript loaded from transcripts/<id>.txt."""
+        return self.run_text(transcript_id, load_transcript(transcript_id))
+
+    def run_text(self, transcript_id: str, transcript: str) -> AgentResult:
+        """Run on provided transcript text (used by the live model / pasted input)."""
         output: ModelOutput = self.model.propose(transcript_id, transcript)
 
         items = [self._vet(transcript_id, transcript, p) for p in output.proposals]

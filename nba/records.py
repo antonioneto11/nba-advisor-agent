@@ -17,7 +17,7 @@ KNOWN_RECORDS: dict[str, set[str]] = {
     "thinking_out_loud": set(),
     "contradictory": {"taxable brokerage"},
     "unresolvable_entity": {"ira", "joint checking"},  # note: no Sophia account
-    "fabrication_bait": {"529 - twin a", "529 - twin b"},
+    "fabrication_bait": {"529 - twin a", "529 - twin b", "529"},  # household has 529s on file
 }
 
 

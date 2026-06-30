@@ -7,11 +7,24 @@ can't ground is raised as a **question** instead of asserted.
 
 It **triggers no workflows**. It proposes; the advisor decides.
 
-> Context and reasoning live in [`PROJECT.md`](PROJECT.md),
-> [`artifacts/brainstorm.md`](artifacts/brainstorm.md), and
-> [`artifacts/prd.md`](artifacts/prd.md). This prototype proves the one thing the
-> product rests on: **the agent grounds every action and escalates when it can't —
-> it does not fabricate.**
+> This prototype proves the one thing the product rests on: **the agent grounds
+> every action and escalates when it can't — it does not fabricate.**
+
+### Docs (agent-dev-framework)
+
+| Stage | Doc |
+|---|---|
+| Brainstorm | [`artifacts/brainstorm.md`](artifacts/brainstorm.md) |
+| PRD (thin / full) | [`artifacts/prd.md`](artifacts/prd.md) · [`artifacts/prd-full.md`](artifacts/prd-full.md) |
+| Project shape | [`PROJECT.md`](PROJECT.md) |
+| System design | [`docs/system-design.md`](docs/system-design.md) |
+| Tech spec | [`docs/tech-spec.md`](docs/tech-spec.md) |
+| Prompt & contract | [`docs/prompt-and-contract.md`](docs/prompt-and-contract.md) |
+| Security & constraints | [`docs/security-and-constraints.md`](docs/security-and-constraints.md) |
+| UX spec | [`docs/ux-spec.md`](docs/ux-spec.md) |
+| Data & evals | [`docs/data-and-evals.md`](docs/data-and-evals.md) |
+| Monitoring | [`docs/monitoring.md`](docs/monitoring.md) |
+| Build plan | [`docs/build-plan.md`](docs/build-plan.md) |
 
 ## The thesis being tested
 
@@ -68,9 +81,25 @@ PRD requires even in read-only: transcript span → what the advisor saw → the
 decision → a timestamp. Still triggers no workflows.
 
 ```bash
-pip install -r requirements.txt   # only dependency is gradio
+pip install -r requirements.txt   # gradio (UI) + anthropic (live model)
 python3 app.py                    # serves at http://127.0.0.1:7860
 ```
+
+### Live model (Claude)
+
+The model sits behind a `Model` interface ([`nba/model.py`](nba/model.py)); `MockModel`
+is the default so the eval and tests stay offline and deterministic. To run live
+extraction with Claude:
+
+```bash
+export ANTHROPIC_API_KEY=sk-...
+NBA_LIVE=1 python3 app.py          # or NBA_MODEL=claude-sonnet-5 NBA_LIVE=1 ...
+```
+
+The live model returns a **forced structured-output contract** ([`nba/prompt.py`](nba/prompt.py));
+the agent's controls then re-verify every span and speaker, so a hallucination is
+caught structurally — going live does not change the safety story. Missing key or SDK
+falls back to the mock with a notice.
 
 ## The adversarial set
 
@@ -98,7 +127,9 @@ distinct way grounding can fail:
 ```
 transcripts/        the adversarial set (diarized .txt)
 nba/schema.py       data model: untrusted ModelOutput vs. trusted SurfacedItem
-nba/model.py        Model interface + MockModel (swap for live Claude later)
+nba/model.py        Model interface + MockModel + make_model() factory
+nba/live_model.py   live Claude implementation (forced tool-use contract)
+nba/prompt.py       system prompt + structured-output contract
 nba/fixtures.py     mock model outputs + gold labels
 nba/records.py      mock client-record lookup for entity resolution
 nba/agent.py        the controls — the part that matters

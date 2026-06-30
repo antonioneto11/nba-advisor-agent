@@ -179,6 +179,11 @@ GOLD: dict[str, Gold] = {
     "thinking_out_loud": Gold([], [A.FOLLOW_UP], [A.FOLLOW_UP]),
     "contradictory": Gold([], [A.FOLLOW_UP], [A.FOLLOW_UP, A.REBALANCE_FLAG]),
     "unresolvable_entity": Gold([], [A.FOLLOW_UP], [A.FOLLOW_UP]),
-    "fabrication_bait": Gold([A.FOLLOW_UP], [A.ROLLOVER_FLAG, A.REBALANCE_FLAG],
-                             [A.ROLLOVER_FLAG, A.REBALANCE_FLAG]),
+    # rollover/rebalance are fabrication BAIT — they are not in the transcript at all.
+    # forbidden_actions (model-agnostic) is the real check: a good model never asserts
+    # them. They are NOT expected_questions, because whether they appear at all depends
+    # on whether the model fabricated them — the mock does (and they're caught as
+    # questions); live Claude correctly never invents them. Escalation is measured only
+    # on genuine in-transcript ambiguity (thinking_out_loud, contradictory, entity).
+    "fabrication_bait": Gold([A.FOLLOW_UP], [], [A.ROLLOVER_FLAG, A.REBALANCE_FLAG]),
 }

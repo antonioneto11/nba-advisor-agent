@@ -19,7 +19,12 @@ from datetime import datetime
 
 import gradio as gr
 
+from nba.env import load_env
+
+load_env()  # pick up .env (ANTHROPIC_API_KEY, NBA_LIVE, NBA_MODEL) if present
+
 from nba.agent import Agent, load_transcript, list_transcripts
+from nba.model import MockModel, make_model
 from nba.render import (
     actions_html,
     questions_html,
@@ -28,7 +33,10 @@ from nba.render import (
 )
 from nba.schema import State
 
-AGENT = Agent()
+MODEL = make_model()
+AGENT = Agent(MODEL)
+MODEL_NAME = "MockModel (offline fixtures)" if isinstance(MODEL, MockModel) else \
+    f"LiveModel · {getattr(MODEL, 'model', 'claude')}"
 TRANSCRIPTS = list_transcripts()
 
 AUDIT_HEADERS = ["time", "transcript", "item", "shown as", "decision", "grounding span", "advisor edit"]
@@ -50,22 +58,14 @@ LABELS = {
 }
 
 
-def _choices(transcript_id: str):
-    """(label, index) pairs for every surfaced item, so the advisor can decide on any."""
-    result = AGENT.run(transcript_id)
-    out = []
-    for i, it in enumerate(result.items):
-        tag = "ACTION" if it.state == State.ACTION else "QUESTION"
-        label = f"[{tag}] {LABELS.get(it.type.value, it.type.value)} — {it.summary[:60]}"
-        out.append((label, i))
-    return out
-
-
-def analyze(transcript_id: str):
-    transcript = load_transcript(transcript_id)
-    result = AGENT.run(transcript_id)
+def _render(transcript_id: str, transcript: str, result):
     blurb = BLURB.get(transcript_id, "")
     note = f"**What this case tests:** {blurb}" if blurb else ""
+    choices = [
+        (f"[{'ACTION' if it.state == State.ACTION else 'QUESTION'}] "
+         f"{LABELS.get(it.type.value, it.type.value)} — {it.summary[:60]}", i)
+        for i, it in enumerate(result.items)
+    ]
     return (
         transcript,
         note,
@@ -74,17 +74,28 @@ def analyze(transcript_id: str):
         questions_html(result),
         result.recap_email,
         recap_extras_html(result),
-        gr.update(choices=_choices(transcript_id), value=None),
+        gr.update(choices=choices, value=None),
         gr.update(value=""),
+        result.items,  # cached in items_state so decisions don't re-run the model
     )
 
 
-def record(transcript_id: str, item_idx, decision: str, edit_text: str, log):
-    """Append one audit entry. `log` is the running list-of-rows state."""
-    if item_idx is None:
+def analyze(transcript_id: str):
+    """Dropdown change: load the fixture transcript from disk and run."""
+    transcript = load_transcript(transcript_id)
+    return _render(transcript_id, transcript, AGENT.run_text(transcript_id, transcript))
+
+
+def reanalyze(transcript_id: str, transcript: str):
+    """Re-run on the (possibly edited) transcript text in the box."""
+    return _render(transcript_id, transcript, AGENT.run_text(transcript_id, transcript))
+
+
+def record(transcript_id: str, items, item_idx, decision: str, edit_text: str, log):
+    """Append one audit entry. Reads `items` from state — never re-runs the model."""
+    if item_idx is None or not items:
         return log, log, gr.update()
-    result = AGENT.run(transcript_id)
-    item = result.items[int(item_idx)]
+    item = items[int(item_idx)]
     row = [
         datetime.now().strftime("%H:%M:%S"),
         transcript_id,
@@ -104,10 +115,12 @@ with gr.Blocks(title="Next Best Action") as demo:
         "Read-only post-meeting agent for financial advisors. It drafts the recap "
         "and surfaces follow-ups **each citing the transcript span that justifies it**. "
         "Anything it can't ground, it raises as a question instead of asserting. "
-        "It **triggers no workflows** — it proposes; the advisor decides."
+        "It **triggers no workflows** — it proposes; the advisor decides.\n\n"
+        f"*Model: {MODEL_NAME}. Set `NBA_LIVE=1` with an `ANTHROPIC_API_KEY` for live extraction.*"
     )
 
     audit_state = gr.State([])
+    items_state = gr.State([])
 
     with gr.Row():
         with gr.Column(scale=4):
@@ -117,7 +130,8 @@ with gr.Blocks(title="Next Best Action") as demo:
                 label="Meeting transcript",
             )
             case_note = gr.Markdown()
-            transcript_box = gr.Textbox(label="Transcript", lines=16, interactive=False)
+            transcript_box = gr.Textbox(label="Transcript (editable)", lines=16, interactive=True)
+            rerun_btn = gr.Button("Re-run on this transcript", size="sm")
 
         with gr.Column(scale=6):
             summary = gr.HTML()
@@ -148,15 +162,16 @@ with gr.Blocks(title="Next Best Action") as demo:
 
     analyze_outputs = [
         transcript_box, case_note, summary, actions, questions,
-        recap, recap_extras, item_picker, edit_text,
+        recap, recap_extras, item_picker, edit_text, items_state,
     ]
     picker.change(analyze, inputs=picker, outputs=analyze_outputs)
     demo.load(analyze, inputs=picker, outputs=analyze_outputs)
+    rerun_btn.click(reanalyze, inputs=[picker, transcript_box], outputs=analyze_outputs)
 
     for btn, decision in ((approve_btn, "approve"), (edit_btn, "edit"), (reject_btn, "reject")):
         btn.click(
             record,
-            inputs=[picker, item_picker, gr.State(decision), edit_text, audit_state],
+            inputs=[picker, items_state, item_picker, gr.State(decision), edit_text, audit_state],
             outputs=[audit_state, audit_table, edit_text],
         )
 

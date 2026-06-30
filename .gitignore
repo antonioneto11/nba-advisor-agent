@@ -1,3 +1,7 @@
 __pycache__/
 *.pyc
 .venv/
+
+# Secrets — never commit. The key lives here locally only.
+.env
+.env.local

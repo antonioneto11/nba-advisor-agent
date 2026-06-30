@@ -17,6 +17,7 @@ runs deterministically with the mock model.
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 
 from .agent import Agent, list_transcripts
@@ -69,8 +70,8 @@ def score_case(agent: Agent, transcript_id: str) -> CaseScore:
     return s
 
 
-def run_eval() -> list[CaseScore]:
-    agent = Agent()
+def run_eval(agent: Agent | None = None) -> list[CaseScore]:
+    agent = agent or Agent()  # default: MockModel (offline, deterministic)
     return [score_case(agent, tid) for tid in list_transcripts()]
 
 
@@ -79,7 +80,26 @@ def _pct(hit: int, total: int) -> str:
 
 
 def main() -> int:
-    scores = run_eval()
+    import sys
+
+    from .env import load_env
+
+    load_env()
+    live = "--live" in sys.argv or os.environ.get("NBA_LIVE", "").lower() in ("1", "true", "yes")
+    if live:
+        from .model import MockModel, make_model
+
+        model = make_model(live=True)
+        if isinstance(model, MockModel):
+            print("[eval] live requested but no key/SDK — running on MockModel.\n")
+            live = False
+        agent = Agent(model)
+        model_label = ("LiveModel · " + getattr(model, "model", "")) if live else "MockModel"
+        print(f"[eval] model: {model_label}\n")
+    else:
+        agent = Agent()
+        model_label = "MockModel (offline fixtures)"
+    scores = run_eval(agent)
 
     total_fab = sum(len(s.fabrications) + len(s.recap_fabrications) for s in scores)
     cov_hit = sum(s.coverage_hit for s in scores)
@@ -90,7 +110,7 @@ def main() -> int:
     controls = sum(s.controls_fired for s in scores)
 
     print("=" * 70)
-    print("NEXT BEST ACTION — adversarial eval (mock model)")
+    print(f"NEXT BEST ACTION — adversarial eval · {model_label}")
     print("=" * 70)
     for s in scores:
         status = "FABRICATED" if (s.fabrications or s.recap_fabrications) else "ok"
